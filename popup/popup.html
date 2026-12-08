@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Workana Job Bot</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <img src="../icons/icon32.png" width="32" height="32" alt="">
+      <div>
+        <strong>Workana Job Bot</strong>
+        <p class="status"><span id="dot" class="dot"></span><span id="statusText">Starting</span></p>
+      </div>
+    </div>
+    <button id="toggle" class="switch on" type="button" aria-pressed="true">On</button>
+  </header>
+
+  <section class="metrics" aria-label="Watch status">
+    <div><b id="sentToday">0</b><span>sent today</span></div>
+    <div><b id="lastCheck">—</b><span>last check</span></div>
+    <div><b id="visible">0</b><span>on the page</span></div>
+  </section>
+
+  <p id="banner" class="banner" hidden></p>
+  <p id="drafting" class="drafting" hidden></p>
+
+  <div class="list-head">
+    <h2>Recent jobs</h2>
+    <span id="unread" hidden></span>
+  </div>
+  <div id="list"></div>
+  <p id="empty" class="empty">New jobs land here with a proposal you can copy into Workana.</p>
+
+  <footer>
+    <button id="check" class="primary" type="button">Check now</button>
+    <button id="open" type="button">Workana</button>
+    <button id="settings" type="button">Settings</button>
+  </footer>
+  <p id="toast" class="toast" hidden></p>
+  <script src="../lib/settings.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Workana Job Bot settings</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <header class="hero">
+    <img src="../icons/icon48.png" width="48" height="48" alt="">
+    <div>
+      <p class="eyebrow">Workana Job Bot</p>
+      <h1>New jobs, on your phone, with a bid ready to paste.</h1>
+      <p class="lede">The extension watches the first page of your Workana search from a tab in this browser. The first check only memorizes jobs already listed. After that, a new job is sent to Telegram with an OpenAI proposal draft.</p>
+    </div>
+  </header>
+
+  <main>
+    <ol class="steps">
+      <li>In Telegram, open <b>@BotFather</b>, send <b>/newbot</b>, and paste the token below.</li>
+      <li>Open your new bot, press <b>Start</b>, then click <b>Detect chat</b>.</li>
+      <li>Paste an OpenAI API key and a short profile so the draft sounds like you.</li>
+      <li>Save. Leave the extension on. A Workana tab can stay in the background.</li>
+    </ol>
+
+    <form id="form" autocomplete="off">
+      <section class="card">
+        <h2>Watch</h2>
+        <label class="check"><input id="enabled" type="checkbox" checked> Watch for new jobs</label>
+        <label class="check"><input id="keepTab" type="checkbox" checked> Keep a Workana tab open in the background</label>
+        <label class="check"><input id="followTab" type="checkbox" checked> Also watch the jobs search you currently have open</label>
+        <label class="check"><input id="showPill" type="checkbox" checked> Show the live badge on Workana</label>
+        <label class="check"><input id="fetchDetails" type="checkbox" checked> Open each new job and draft from the full description</label>
+        <label class="check"><input id="desktopNotify" type="checkbox" checked> Desktop notification</label>
+        <label class="check"><input id="catchUp" type="checkbox"> After I have been away more than 30 minutes, alert jobs still on the first page</label>
+
+        <div class="grid">
+          <label>Check while a Workana tab is visible
+            <select id="pollSeconds">
+              <option value="10">Every 10 seconds</option>
+              <option value="15" selected>Every 15 seconds</option>
+              <option value="20">Every 20 seconds</option>
+              <option value="30">Every 30 seconds</option>
+              <option value="45">Every 45 seconds</option>
+              <option value="60">Every 60 seconds</option>
+            </select>
+          </label>
+          <label>Alert when the draft fit is
+            <select id="minFit">
+              <option value="any">Any match</option>
+              <option value="medium">Medium or high</option>
+              <option value="high">High only</option>
+            </select>
+          </label>
+        </div>
+        <p class="hint">Chrome wakes a background tab about every 30 seconds, even if you pick a faster check. A visible Workana tab uses the interval you chose. Jobs below the fit you pick are ignored. If OpenAI does not return a fit, the job is still sent.</p>
+
+        <label>Workana searches, one link per line
+          <textarea id="searchUrls" rows="4" spellcheck="false" placeholder="https://www.workana.com/jobs?language=en"></textarea>
+        </label>
+        <p class="hint">On Workana, set your category, skills, and language, then paste that jobs URL here. Up to 5 links. The bot reads the first page of each.</p>
+      </section>
+
+      <section class="card">
+        <h2>Filters</h2>
+        <label>Skills or words to include
+          <textarea id="includeKeywords" rows="2" placeholder="react, node, landing page"></textarea>
+        </label>
+        <p class="hint">Leave this empty to allow every job. If you add words, a job must contain at least one of them in the title, description, or skills.</p>
+        <label>Words to skip
+          <textarea id="excludeKeywords" rows="2" placeholder="unpaid, homework, crypto"></textarea>
+        </label>
+        <div class="grid four">
+          <label>Max bids
+            <input id="maxBids" inputmode="numeric" placeholder="15">
+          </label>
+          <label>Min budget
+            <input id="minBudget" inputmode="decimal" placeholder="50">
+          </label>
+          <label>Max budget
+            <input id="maxBudget" inputmode="decimal" placeholder="2000">
+          </label>
+          <label>Max age in minutes
+            <input id="maxAgeMinutes" inputmode="numeric" placeholder="180">
+          </label>
+        </div>
+        <p class="hint">Blank means no limit. Budget uses the numbers Workana shows, so “USD 100 - 250” passes a max of 200 because the range overlaps it. Hourly posts use the hourly number.</p>
+      </section>
+
+      <section class="card">
+        <h2>Telegram</h2>
+        <label>Bot token
+          <span class="secret">
+            <input id="telegramToken" type="password" autocomplete="off" spellcheck="false" placeholder="123456789:AA...">
+            <button type="button" data-show="telegramToken">Show</button>
+          </span>
+        </label>
+        <label>Chat id
+          <input id="telegramChatId" autocomplete="off" spellcheck="false" placeholder="Filled by Detect chat">
+        </label>
+        <div class="row">
+          <button type="button" id="detect" class="ghost">Detect chat</button>
+          <button type="button" id="testTelegram" class="ghost">Send test</button>
+        </div>
+        <p id="telegramNote" class="hint">The token stays in this browser profile. It is not synced to your Google account.</p>
+      </section>
+
+      <section class="card">
+        <h2>OpenAI</h2>
+        <label>API key
+          <span class="secret">
+            <input id="openaiKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-...">
+            <button type="button" data-show="openaiKey">Show</button>
+          </span>
+        </label>
+        <div class="grid">
+          <label>Model
+            <input id="openaiModel" list="models" spellcheck="false" placeholder="gpt-4o-mini">
+            <datalist id="models">
+              <option value="gpt-4o-mini"></option>
+              <option value="gpt-4.1-mini"></option>
+              <option value="gpt-4.1"></option>
+              <option value="gpt-4o"></option>
+            </datalist>
+          </label>
+          <label>Proposal language
+            <select id="proposalLanguage">
+              <option value="match">Match the job</option>
+              <option value="en">English</option>
+              <option value="es">Spanish</option>
+              <option value="pt">Portuguese</option>
+            </select>
+          </label>
+        </div>
+        <div class="row">
+          <button type="button" id="testOpenAI" class="ghost">Test key</button>
+        </div>
+        <p id="openaiNote" class="hint">gpt-4o-mini is fast and inexpensive. The draft is written only from your profile plus the job text. It will not invent clients or years of experience.</p>
+      </section>
+
+      <section class="card">
+        <h2>Your profile</h2>
+        <p class="hint">This is the only biography the draft is allowed to use. Leave a field blank rather than guessing.</p>
+        <div class="grid">
+          <label>Name
+            <input id="name" placeholder="Ana Ruiz">
+          </label>
+          <label>Headline
+            <input id="headline" placeholder="Full-stack developer for web apps">
+          </label>
+        </div>
+        <label>Skills you actually use
+          <textarea id="skills" rows="2" placeholder="React, Node, PostgreSQL, Figma"></textarea>
+        </label>
+        <label>Experience the draft may mention
+          <textarea id="experience" rows="3" placeholder="Five years building client portals. Recent work: a booking site and a billing dashboard."></textarea>
+        </label>
+        <div class="grid">
+          <label>Your rate
+            <input id="rate" placeholder="USD 30/hour or USD 400 fixed">
+          </label>
+          <label>Portfolio URL
+            <input id="portfolio" placeholder="https://">
+          </label>
+        </div>
+        <label>Languages
+          <input id="languages" placeholder="English, Spanish">
+        </label>
+        <label>Extra instructions
+          <textarea id="notes" rows="3" placeholder="I can start this week. Sound direct. Do not undercut the client budget."></textarea>
+        </label>
+      </section>
+
+      <div class="savebar">
+        <p id="status" role="status">Settings load when the extension is installed.</p>
+        <div class="row">
+          <button type="button" id="reset" class="ghost">Forget listed jobs</button>
+          <button type="submit" class="primary">Save</button>
+        </div>
+      </div>
+    </form>
+  </main>
+  <script src="../lib/settings.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>
