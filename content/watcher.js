@@ -100,6 +100,7 @@
       return res;
     } catch (err) {
       if (err && err.name === 'AbortError') throw new Error('The Workana check timed out. Refresh the tab.');
+      if (/failed to fetch/i.test(err && err.message)) throw new Error('Could not reach Workana. Refresh that tab if a security check is showing.');
       throw err;
     } finally {
       clearTimeout(timerId);

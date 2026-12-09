@@ -114,6 +114,12 @@ async function postJson(url, body, ms) {
     return { ok: res.ok, status: res.status, text: text };
   } catch (err) {
     if (err && err.name === 'AbortError') throw new Error('The request timed out.');
+    const message = (err && err.message) || '';
+    if (/failed to fetch/i.test(message)) {
+      if (/api\.telegram\.org/i.test(url)) throw new Error('Could not reach Telegram.');
+      if (/api\.openai\.com/i.test(url)) throw new Error('Could not reach OpenAI.');
+      throw new Error('The network request failed.');
+    }
     throw err;
   } finally {
     clearTimeout(timer);
@@ -547,7 +553,7 @@ async function ingest(msg, tabId) {
   state.lastCheck = now;
   state.stats.lastCheck = now;
   state.stats.visible = jobs.length;
-  if (state.stats.level === 'error' && /jobs list|security check|timed out|Workana returned/i.test(state.stats.lastError || '')) {
+  if (state.stats.level === 'error' && /jobs list|security check|timed out|Workana returned|failed to fetch|could not reach workana/i.test(state.stats.lastError || '')) {
     state.stats.lastError = '';
     state.stats.message = '';
     state.stats.level = '';
@@ -823,7 +829,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   if (msg.type === 'WATCH_ERROR') {
     enqueue(async function () {
       const state = await loadState();
-      state.stats.lastError = String(msg.error || 'Workana check failed').slice(0, 300);
+      state.stats.lastError = String(msg.error || 'Workana check failed').replace(/failed to fetch/i, 'Could not reach Workana. Refresh that tab if a security check is showing.').slice(0, 300);
       state.stats.message = state.stats.lastError;
       state.stats.level = 'error';
       state.stats.drafting = '';
