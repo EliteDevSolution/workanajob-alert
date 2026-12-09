@@ -81,7 +81,7 @@ const html = `
       <div class="html-desc"><p>Fix the React dashboard build and ship the API.</p><a href="#">View more</a></div>
       <div class="skills"><a class="skill" href="/jobs?skills=react">React</a><a class="skill" href="/jobs?skills=node">Node.js</a><a href="#">+</a></div>
     </div>
-    <div class="project-author"><span class="author-info"><button><span>A. B.</span></button></span><span class="country-name"><a>Brazil</a></span></div>
+    <div class="project-author"><span class="author-info"><button><span>A. B.</span></button></span><span class="country-name"><a>Brazil</a></span><span class="rating"><span class="profile-stars"><span class="stars-bg" title="4.80 of 5.00"></span></span></span></div>
     <div class="project-actions"><p class="budget"><span class="values"><span>USD 100 - 250</span><button>i</button></span></p></div>
   </div>
 </div>`;
@@ -101,6 +101,7 @@ eq(found.description.includes('React dashboard'), true, 'description kept');
 assert.deepStrictEqual(found.skills, ['React', 'Node.js']);
 eq(found.country, 'Brazil', 'country');
 eq(found.client, 'A. B.', 'client');
+eq(found.clientFeedback, '4.80 of 5.00', 'client rating');
 
 const detailHtml = `
 <article>
@@ -131,6 +132,9 @@ const api = parse.parseListingJson({
       publishedDate: 'Published: 12 minutes ago',
       authorName: 'A. B.',
       country: '<span class="country-name"><a href="/jobs?country=BR">Brazil</a></span>',
+      rating: { value: 4.8, label: '4.80 of 5.00' },
+      hasVerifiedPaymentMethod: true,
+      popoverContent: '<h4><strong>A. B.</strong></h4><p>To find out more about this client, log into Workana.</p>',
       skills: [{ anchorText: 'React' }, { anchorText: 'Node.js' }, { anchorText: '+' }],
       isSearchFeatured: false,
       isHourly: false
@@ -145,6 +149,7 @@ eq(api.jobs[0].url, 'https://www.workana.com/job/react-dashboard-fix', 'json url
 eq(api.jobs[0].bids, 3, 'json bids');
 eq(api.jobs[0].published, '12 minutes ago', 'json published');
 eq(api.jobs[0].country, 'Brazil', 'json country');
+eq(api.jobs[0].clientFeedback, '4.80 of 5.00 · Payment verified', 'json client feedback');
 eq(api.jobs[0].description.includes('IT & Programming'), true, 'json description decoded');
 assert.deepStrictEqual(api.jobs[0].skills, ['React', 'Node.js']);
 eq(parse.parseListingJson({ results: { results: [] } }).hasList, true, 'empty json list is valid');
@@ -182,12 +187,30 @@ const text = telegram.buildText({
   bids: 3,
   published: '12 minutes ago',
   country: 'Brazil',
+  client: 'A. B.',
+  clientFeedback: '4.80 of 5.00 · Payment verified',
+  description: 'A'.repeat(520),
   skills: ['React', 'Node.js']
 });
 eq(text.includes('<b>billing</b>'), false, 'title escaped');
-eq(text.includes('Fix &lt;b&gt;billing&lt;/b&gt;'), true, 'escaped title visible');
-eq(text.includes('https://www.workana.com/job/react-dashboard-fix'), true, 'link kept');
+eq(text.includes('<b>Fix &lt;b&gt;billing&lt;/b&gt;</b>'), true, 'escaped title visible');
+eq(text.includes('New Workana job'), true, 'card header');
+eq(text.includes('🕐 12 minutes ago'), true, 'posted age');
+eq(text.includes('💰 USD 100 - 250'), true, 'budget line');
+eq(text.includes('🌐 Brazil'), true, 'country line');
+eq(text.includes('⭐ A. B. (4.80 of 5.00)'), true, 'client rating');
+eq(text.includes('👥 3 bids'), true, 'bid count');
+eq(text.includes('✅ Verified'), true, 'payment verified');
+eq(text.includes('A'.repeat(400)), true, 'job details included');
+eq(text.includes('A'.repeat(501)), false, 'job details stay within 500 chars');
 eq(text.includes('billing dashboard'), false, 'proposal stays out of telegram');
+const keys = telegram.keyboard({ url: 'https://www.workana.com/job/react-dashboard-fix', tgKey: 'abc123' });
+eq(keys.inline_keyboard[0][0].text, '🔗 Open on Workana', 'open button');
+eq(keys.inline_keyboard[0][0].url, 'https://www.workana.com/job/react-dashboard-fix', 'open url');
+eq(keys.inline_keyboard[1][0].callback_data, 'g:abc123', 'generate button');
+const proposal = telegram.buildProposal({ url: 'https://www.workana.com/job/react-dashboard-fix' }, { price: 'USD 180', bid: 'I can start this week.' });
+eq(proposal.includes('Suggested price:'), true, 'suggested price');
+eq(proposal.includes('<pre>I can start this week.</pre>'), true, 'copyable proposal');
 eq(telegram.validToken('123456:abcDEF_ghij-12345'), true, 'token shape');
 eq(telegram.validToken('nope'), false, 'bad token');
 eq(telegram.humanError('Bad Request: chat not found').includes('/start'), true, 'chat help');

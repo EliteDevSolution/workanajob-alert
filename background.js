@@ -250,8 +250,9 @@ async function deliverTelegram(settings, job, draft) {
       parse_mode: 'HTML',
       disable_web_page_preview: true
     };
-    if (i === 0 && job.url) {
-      payload.reply_markup = { inline_keyboard: [[{ text: 'Open job', url: job.url }]] };
+    if (i === 0) {
+      const markup = WorkanaTelegram.keyboard(job);
+      if (markup) payload.reply_markup = markup;
     }
     const response = await postJson(endpoint, payload, 20000);
     let data = {};
@@ -275,6 +276,145 @@ async function deliverTelegram(settings, job, draft) {
   }
 }
 
+async function deliverProposal(settings, job, draft) {
+  const text = WorkanaTelegram.buildProposal(job, draft);
+  if (!text) return;
+  await sendHtml(settings, settings.telegramChatId, text, null);
+}
+
+async function sendHtml(settings, chatId, text, markup) {
+  const endpoint = 'https://api.telegram.org/bot' + settings.telegramToken + '/sendMessage';
+  const payload = {
+    chat_id: chatId,
+    text: text,
+    parse_mode: 'HTML',
+    disable_web_page_preview: true
+  };
+  if (markup) payload.reply_markup = markup;
+  const response = await postJson(endpoint, payload, 20000);
+  let data = {};
+  try { data = JSON.parse(response.text); } catch (err) { data = {}; }
+  if (response.ok && data.ok) return;
+  const description = data.description || response.text || ('HTTP ' + response.status);
+  if (/parse entities/i.test(description)) {
+    const plain = {
+      chat_id: chatId,
+      text: text.replace(/<[^>]+>/g, ''),
+      disable_web_page_preview: true
+    };
+    const retry = await postJson(endpoint, plain, 20000);
+    let retryData = {};
+    try { retryData = JSON.parse(retry.text); } catch (err) { retryData = {}; }
+    if (retry.ok && retryData.ok) return;
+    throw new Error(WorkanaTelegram.humanError(retryData.description || description));
+  }
+  throw new Error(WorkanaTelegram.humanError(description));
+}
+
+let updatesAbort = null;
+
+async function answerCallback(settings, id, text) {
+  if (!id || !WorkanaTelegram.validToken(settings.telegramToken)) return;
+  try {
+    await postJson('https://api.telegram.org/bot' + settings.telegramToken + '/answerCallbackQuery', {
+      callback_query_id: id,
+      text: text || ''
+    }, 10000);
+  } catch (err) {
+    console.error('[Workana Job Bot]', err);
+  }
+}
+
+async function handleGenerateCallback(query) {
+  const settings = await loadSettings();
+  const from = query.message && query.message.chat && String(query.message.chat.id);
+  if (!from || from !== String(settings.telegramChatId)) {
+    await answerCallback(settings, query.id, '');
+    return;
+  }
+  const key = String(query.data || '').slice(2);
+  const state = await loadState();
+  const alert = (state.alerts || []).find(function (item) { return item.tgKey === key; });
+  if (!alert) {
+    await answerCallback(settings, query.id, 'That job is no longer in the recent list.');
+    return;
+  }
+  if (!settings.openaiKey) {
+    await answerCallback(settings, query.id, 'Add an OpenAI key in the extension settings.');
+    return;
+  }
+  if (state.stats.drafting && state.stats.drafting === alert.title) {
+    await answerCallback(settings, query.id, 'Already writing this proposal.');
+    return;
+  }
+  await answerCallback(settings, query.id, 'Writing the proposal…');
+  const result = await generateProposal(alert.id);
+  if (!result.ok) {
+    try {
+      await sendHtml(settings, settings.telegramChatId, WorkanaTelegram.esc(result.error || 'Could not generate the proposal'), null);
+    } catch (err) {
+      console.error('[Workana Job Bot]', err);
+    }
+  }
+}
+
+async function pullUpdates(timeoutSec) {
+  const settings = await loadSettings();
+  if (!WorkanaTelegram.validToken(settings.telegramToken) || !settings.telegramChatId) {
+    await sleep(5000);
+    return;
+  }
+  const bag = await chrome.storage.local.get('telegramOffset');
+  const offset = Number(bag.telegramOffset) || 0;
+  const ctrl = new AbortController();
+  updatesAbort = ctrl;
+  const timer = setTimeout(function () { ctrl.abort(); }, (timeoutSec + 8) * 1000);
+  let response;
+  try {
+    const qs = 'timeout=' + timeoutSec + '&limit=20' + (offset ? '&offset=' + offset : '');
+    response = await fetch('https://api.telegram.org/bot' + settings.telegramToken + '/getUpdates?' + qs, { signal: ctrl.signal });
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    if (updatesAbort === ctrl) updatesAbort = null;
+  }
+  let data = {};
+  try { data = await response.json(); } catch (err) { data = {}; }
+  if (!data.ok) {
+    if (/conflict/i.test(data.description || '')) await sleep(1000);
+    return;
+  }
+  let next = offset;
+  const callbacks = [];
+  (data.result || []).forEach(function (update) {
+    if (update.update_id >= next) next = update.update_id + 1;
+    if (update.callback_query && String(update.callback_query.data || '').indexOf('g:') === 0) {
+      callbacks.push(update.callback_query);
+    }
+  });
+  if (next !== offset) await chrome.storage.local.set({ telegramOffset: next });
+  for (let i = 0; i < callbacks.length; i++) {
+    await enqueue(function () { return handleGenerateCallback(callbacks[i]); });
+  }
+}
+
+function startTelegramLoop() {
+  if (startTelegramLoop.started) return;
+  startTelegramLoop.started = true;
+  (async function loop() {
+    while (true) {
+      try {
+        await pullUpdates(20);
+      } catch (err) {
+        console.error('[Workana Job Bot]', err);
+        await sleep(4000);
+      }
+    }
+  })();
+}
+
 function makeAlert(job, draft, telegramError) {
   return {
     id: job.id,
@@ -285,6 +425,8 @@ function makeAlert(job, draft, telegramError) {
     published: job.published || '',
     country: job.country || '',
     client: job.client || '',
+    clientFeedback: job.clientFeedback || '',
+    tgKey: job.tgKey || '',
     skills: job.skills || [],
     description: job.description || '',
     spec: job.spec || '',
@@ -357,6 +499,8 @@ async function handleJob(job, settings, state, tabId, force) {
 
   let telegramError = '';
   const telegramReady = settings.telegramToken && settings.telegramChatId;
+  const previousEarly = (state.alerts || []).find(function (item) { return item.id === full.id; });
+  full.tgKey = (previousEarly && previousEarly.tgKey) || Math.random().toString(36).slice(2, 10);
   if (telegramReady && !force) {
     try {
       await deliverTelegram(settings, full, null);
@@ -502,6 +646,13 @@ async function generateProposal(id) {
     state.stats.drafting = '';
     state.stats.lastError = '';
     await saveState(state);
+    if (settings.telegramToken && settings.telegramChatId) {
+      try {
+        await deliverProposal(settings, updated, draft);
+      } catch (sendErr) {
+        console.error('[Workana Job Bot]', sendErr);
+      }
+    }
     return { ok: true, bid: draft.bid };
   } catch (err) {
     const failed = Object.assign({}, alert, { draftError: err.message || 'Could not generate the proposal' });
@@ -555,6 +706,10 @@ async function detectChat(token) {
   if (!WorkanaTelegram.validToken(token)) {
     return { ok: false, error: 'That does not look like a bot token from BotFather.' };
   }
+  if (updatesAbort) {
+    updatesAbort.abort();
+    await sleep(400);
+  }
   const response = await fetch('https://api.telegram.org/bot' + token + '/getUpdates?limit=20&timeout=0');
   const data = await response.json();
   if (!data.ok) return { ok: false, error: WorkanaTelegram.humanError(data.description || 'Telegram rejected the token') };
@@ -588,7 +743,7 @@ async function testTelegram(token, chatId) {
       budget: '',
       bids: null,
       skills: [],
-      note: 'New jobs will show up here. Generate the proposal from the extension button.'
+      note: 'New jobs will show up here. Tap Generate proposal when you want a bid.'
     },
     null
   );
@@ -816,6 +971,7 @@ chrome.runtime.onStartup.addListener(function () {
 });
 
 armAlarm(null);
+startTelegramLoop();
 enqueue(async function () {
   const state = await loadState();
   await paintBadge(state);
