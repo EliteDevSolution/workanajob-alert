@@ -4,13 +4,13 @@
   const $ = function (id) { return document.getElementById(id); };
   const ext = typeof chrome !== 'undefined' && chrome.storage && chrome.runtime && chrome.runtime.id;
   const fields = [
-    'enabled', 'keepTab', 'followTab', 'showPill', 'fetchDetails', 'desktopNotify', 'catchUp',
+    'enabled', 'keepTab', 'followTab', 'showPill', 'fetchDetails', 'catchUp',
     'pollSeconds', 'minFit', 'searchUrls', 'includeKeywords', 'excludeKeywords',
     'maxBids', 'minBudget', 'maxBudget', 'maxAgeMinutes',
     'telegramToken', 'telegramChatId', 'openaiKey', 'openaiModel', 'proposalLanguage',
     'name', 'headline', 'skills', 'experience', 'rate', 'portfolio', 'languages', 'notes'
   ];
-  const checks = ['enabled', 'keepTab', 'followTab', 'showPill', 'fetchDetails', 'desktopNotify', 'catchUp'];
+  const checks = ['enabled', 'keepTab', 'followTab', 'showPill', 'fetchDetails', 'catchUp'];
   const profileKeys = ['name', 'headline', 'skills', 'experience', 'rate', 'portfolio', 'languages', 'notes'];
 
   function note(id, text, kind) {
@@ -57,7 +57,6 @@
       followTab: $('followTab').checked,
       showPill: $('showPill').checked,
       fetchDetails: $('fetchDetails').checked,
-      desktopNotify: $('desktopNotify').checked,
       catchUp: $('catchUp').checked,
       pollSeconds: $('pollSeconds').value,
       searchUrls: searchUrls,

@@ -450,23 +450,6 @@ function bumpSent(state) {
   state.stats.sentToday += 1;
 }
 
-function notify(alert) {
-  const id = String(alert.id);
-  const bits = [];
-  if (alert.budget) bits.push(alert.budget);
-  if (alert.bids != null) bits.push(alert.bids + ' bids');
-  if (alert.price) bits.push('Draft ' + alert.price);
-  chrome.notifications.clear(id, function () {
-    chrome.notifications.create(id, {
-      type: 'basic',
-      iconUrl: chrome.runtime.getURL('icons/icon128.png'),
-      title: alert.title,
-      message: bits.join(' · ') || 'New Workana job',
-      priority: 2
-    });
-  });
-}
-
 async function handleJob(job, settings, state, tabId, force) {
   if (!force) {
     const listing = WorkanaParse.passesFilters(job, settings, 'listing');
@@ -537,7 +520,6 @@ async function handleJob(job, settings, state, tabId, force) {
   state.stats.message = telegramError;
   state.stats.level = telegramError ? 'error' : '';
   await saveState(state);
-  if (settings.desktopNotify && !force) notify(alert);
   console.info('[Workana Job Bot]', full.title);
 }
 
@@ -944,14 +926,6 @@ chrome.tabs.onRemoved.addListener(function (id) {
 chrome.tabs.onUpdated.addListener(function (tabId, info, tab) {
   if (info.status !== 'complete' || !tab.url || !/^https:\/\/([^/]+\.)?workana\.com\//.test(tab.url)) return;
   chrome.tabs.sendMessage(tabId, { type: 'POLL_NOW' }, function () { void chrome.runtime.lastError; });
-});
-
-chrome.notifications.onClicked.addListener(function (id) {
-  enqueue(async function () {
-    const state = await loadState();
-    const alert = (state.alerts || []).find(function (item) { return item.id === id; });
-    if (alert && alert.url) await chrome.tabs.create({ url: alert.url });
-  });
 });
 
 chrome.runtime.onInstalled.addListener(function (details) {

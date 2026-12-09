@@ -201,6 +201,7 @@ eq(text.includes('🌐 Brazil'), true, 'country line');
 eq(text.includes('⭐ A. B. (4.80 of 5.00)'), true, 'client rating');
 eq(text.includes('👥 3 bids'), true, 'bid count');
 eq(text.includes('✅ Verified'), true, 'payment verified');
+eq(text.includes('🛠 React, Node.js'), true, 'needed skills');
 eq(text.includes('A'.repeat(400)), true, 'job details included');
 eq(text.includes('A'.repeat(501)), false, 'job details stay within 500 chars');
 eq(text.includes('billing dashboard'), false, 'proposal stays out of telegram');

@@ -3,7 +3,7 @@
   "name": "Workana Job Bot",
   "version": "1.0.0",
   "description": "Watches Workana for new jobs, pings Telegram, and drafts a bid with your OpenAI key.",
-  "permissions": ["storage", "alarms", "notifications", "tabs"],
+  "permissions": ["storage", "alarms", "tabs"],
   "host_permissions": [
     "https://www.workana.com/*",
     "https://workana.com/*",
