@@ -174,8 +174,8 @@ function openaiError(status, body) {
 async function createDraft(settings, job) {
   const body = {
     model: settings.openaiModel || 'gpt-4o-mini',
-    temperature: 0.6,
-    max_tokens: 700,
+    temperature: 0.7,
+    max_tokens: 320,
     response_format: { type: 'json_object' },
     messages: WorkanaDraft.buildMessages(settings, job)
   };
@@ -196,7 +196,7 @@ async function createDraft(settings, job) {
       const text = await res.text();
       return { ok: res.ok, status: res.status, text: text };
     } catch (err) {
-      if (err && err.name === 'AbortError') throw new Error('OpenAI timed out. The job will be retried.');
+      if (err && err.name === 'AbortError') throw new Error('OpenAI timed out.');
       throw err;
     } finally {
       clearTimeout(timer);
@@ -241,7 +241,7 @@ async function deliverTelegram(settings, job, draft) {
     throw new Error('The Telegram bot token looks incomplete.');
   }
   if (!settings.telegramChatId) throw new Error('Add a Telegram chat id.');
-  const parts = WorkanaTelegram.splitText(WorkanaTelegram.buildText(job, draft));
+  const parts = WorkanaTelegram.splitText(WorkanaTelegram.buildText(job));
   const endpoint = 'https://api.telegram.org/bot' + settings.telegramToken + '/sendMessage';
   for (let i = 0; i < parts.length; i++) {
     const payload = {
@@ -338,8 +338,6 @@ async function handleJob(job, settings, state, tabId, force) {
   let full = job;
   let detailFetched = false;
   if (settings.fetchDetails && WorkanaParse.isJobUrl(job.url)) {
-    state.stats.drafting = job.title;
-    await saveState(state);
     const detail = await askDetail(tabId, job.url);
     if (detail) {
       full = WorkanaParse.mergeDetail(job, detail);
@@ -353,46 +351,15 @@ async function handleJob(job, settings, state, tabId, force) {
     if (decision === 'reject') {
       state.seen[full.id] = Date.now();
       state.stats.skipped = (state.stats.skipped || 0) + 1;
-      state.stats.drafting = '';
       return;
     }
   }
 
-  let draft = !force && state.drafts[full.id] && state.drafts[full.id].bid ? state.drafts[full.id] : null;
-  if (!draft) {
-    state.stats.drafting = full.title;
-    await saveState(state);
-    if (settings.openaiKey) {
-      try {
-        draft = await createDraft(settings, full);
-        if (draft.bid) state.drafts[full.id] = draft;
-      } catch (err) {
-        draft = {
-          bid: '',
-          price: WorkanaDraft.fallbackPrice(full, settings.profile.rate),
-          fit: '',
-          why: '',
-          error: err.message || 'Draft failed'
-        };
-      }
-    } else {
-      draft = { bid: '', price: '', fit: '', why: '', error: '', missingKey: true };
-    }
-  }
-
-  if (!force && draft.fit && !WorkanaDraft.fitAllowed(draft.fit, settings.minFit)) {
-    state.seen[full.id] = Date.now();
-    delete state.drafts[full.id];
-    state.stats.skipped = (state.stats.skipped || 0) + 1;
-    state.stats.drafting = '';
-    return;
-  }
-
   let telegramError = '';
   const telegramReady = settings.telegramToken && settings.telegramChatId;
-  if (telegramReady) {
+  if (telegramReady && !force) {
     try {
-      await deliverTelegram(settings, full, draft);
+      await deliverTelegram(settings, full, null);
     } catch (err) {
       telegramError = err.message || 'Telegram failed';
     }
@@ -404,14 +371,19 @@ async function handleJob(job, settings, state, tabId, force) {
     state.stats.lastError = telegramError;
     state.stats.message = telegramError;
     state.stats.level = 'error';
-    state.stats.drafting = '';
     return;
   }
 
   state.seen[full.id] = Date.now();
   delete state.attempts[full.id];
-  delete state.drafts[full.id];
-  const alert = makeAlert(full, draft, telegramError);
+  const previous = (state.alerts || []).find(function (item) { return item.id === full.id; });
+  const alert = makeAlert(full, null, telegramError);
+  if (previous && previous.bid) {
+    alert.bid = previous.bid;
+    alert.price = previous.price;
+    alert.fit = previous.fit;
+    alert.why = previous.why;
+  }
   state.alerts = [alert].concat(state.alerts.filter(function (item) { return item.id !== alert.id; })).slice(0, 40);
   state.unread = (state.unread || 0) + 1;
   bumpSent(state);
@@ -421,8 +393,8 @@ async function handleJob(job, settings, state, tabId, force) {
   state.stats.message = telegramError;
   state.stats.level = telegramError ? 'error' : '';
   await saveState(state);
-  if (settings.desktopNotify) notify(alert);
-  console.info('[Workana Job Bot]', full.title, draft.fit || 'no-fit', draft.price || '');
+  if (settings.desktopNotify && !force) notify(alert);
+  console.info('[Workana Job Bot]', full.title);
 }
 
 async function ingest(msg, tabId) {
@@ -487,18 +459,79 @@ async function ingest(msg, tabId) {
   }
 }
 
+function replaceAlert(state, alert) {
+  let found = false;
+  state.alerts = (state.alerts || []).map(function (item) {
+    if (item.id !== alert.id) return item;
+    found = true;
+    return alert;
+  });
+  if (!found) state.alerts = [alert].concat(state.alerts).slice(0, 40);
+}
+
+async function generateProposal(id) {
+  const settings = await loadSettings();
+  if (!settings.openaiKey) return { ok: false, error: 'Add an OpenAI key in Settings.' };
+  const state = await loadState();
+  const alert = (state.alerts || []).find(function (item) { return item.id === id; });
+  if (!alert) return { ok: false, error: 'That job is no longer in the recent list.' };
+  state.stats.drafting = alert.title;
+  await saveState(state);
+  try {
+    let job = alert;
+    if (settings.fetchDetails && WorkanaParse.isJobUrl(alert.url)) {
+      const tabs = await workanaTabs();
+      const tab = tabs.find(function (item) { return item.id === leaderId; }) || tabs[0];
+      const detail = tab ? await askDetail(tab.id, alert.url) : null;
+      if (detail) job = WorkanaParse.mergeDetail(alert, detail);
+    }
+    const draft = await createDraft(settings, job);
+    const updated = Object.assign({}, alert, {
+      title: job.title || alert.title,
+      description: job.description || alert.description,
+      spec: job.spec || alert.spec,
+      skills: job.skills && job.skills.length ? job.skills : alert.skills,
+      bid: draft.bid,
+      price: draft.price || '',
+      fit: draft.fit || '',
+      why: draft.why || '',
+      draftError: '',
+      missingKey: false
+    });
+    replaceAlert(state, updated);
+    state.stats.drafting = '';
+    state.stats.lastError = '';
+    await saveState(state);
+    return { ok: true, bid: draft.bid };
+  } catch (err) {
+    const failed = Object.assign({}, alert, { draftError: err.message || 'Could not generate the proposal' });
+    replaceAlert(state, failed);
+    state.stats.drafting = '';
+    state.stats.lastError = failed.draftError;
+    state.stats.message = failed.draftError;
+    state.stats.level = 'error';
+    await saveState(state);
+    return { ok: false, error: failed.draftError };
+  }
+}
+
 async function retryAlert(id) {
   const settings = await loadSettings();
   const state = await loadState();
   const alert = (state.alerts || []).find(function (item) { return item.id === id; });
   if (!alert) return { ok: false, error: 'That job is no longer in the recent list.' };
-  const tabs = await workanaTabs();
-  const tab = tabs.find(function (item) { return item.id === leaderId; }) || tabs[0];
-  await handleJob(alert, settings, state, tab && tab.id, true);
+  let telegramError = '';
+  try {
+    await deliverTelegram(settings, alert, null);
+  } catch (err) {
+    telegramError = err.message || 'Telegram failed';
+  }
+  replaceAlert(state, Object.assign({}, alert, { telegramError: telegramError }));
+  state.stats.lastError = telegramError;
+  state.stats.message = telegramError;
+  state.stats.level = telegramError ? 'error' : '';
   await saveState(state);
-  const updated = (state.alerts || []).find(function (item) { return item.id === id; }) || {};
-  const error = updated.telegramError || updated.draftError || '';
-  return { ok: !error, error: error };
+  return { ok: !telegramError, error: telegramError };
 }
 
 async function checkNow() {
@@ -549,8 +582,15 @@ async function testTelegram(token, chatId) {
   if (!String(chatId || '').trim()) return { ok: false, error: 'Add a chat id first. Detect chat can fill it in.' };
   await deliverTelegram(
     { telegramToken: String(token).trim(), telegramChatId: String(chatId).trim() },
-    { title: 'Workana Job Bot is connected', url: DEFAULT_SEARCH, budget: '', bids: null, skills: [] },
-    { bid: 'New jobs will show up here with a proposal draft.', price: '', fit: '', why: '' }
+    {
+      title: 'Workana Job Bot is connected',
+      url: DEFAULT_SEARCH,
+      budget: '',
+      bids: null,
+      skills: [],
+      note: 'New jobs will show up here. Generate the proposal from the extension button.'
+    },
+    null
   );
   return { ok: true, detail: 'Test message sent.' };
 }
@@ -676,6 +716,13 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   if (msg.type === 'RETRY') {
     enqueue(function () { return retryAlert(msg.id); }).then(sendResponse).catch(function (err) {
       sendResponse({ ok: false, error: err.message });
+    });
+    return true;
+  }
+
+  if (msg.type === 'GENERATE') {
+    enqueue(function () { return generateProposal(msg.id); }).then(sendResponse).catch(function (err) {
+      sendResponse({ ok: false, error: err.message || 'Could not generate the proposal' });
     });
     return true;
   }

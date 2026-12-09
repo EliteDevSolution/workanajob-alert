@@ -95,7 +95,7 @@
 
     const hints = [];
     if (!settings.telegramToken || !settings.telegramChatId) hints.push('Add your Telegram bot in Settings to get jobs on your phone.');
-    if (!settings.openaiKey) hints.push('Add an OpenAI key in Settings and each alert includes a bid draft.');
+    if (!settings.openaiKey) hints.push('Add an OpenAI key in Settings, then click Generate proposal on a job.');
     const banner = $('banner');
     if (stats.level === 'error' && stats.message) {
       banner.hidden = false;
@@ -119,12 +119,12 @@
     const alerts = state.alerts || [];
     $('empty').hidden = alerts.length > 0;
     alerts.forEach(function (alert) {
-      list.appendChild(renderCard(alert));
+      list.appendChild(renderCard(alert, stats));
     });
     renderTimes();
   }
 
-  function renderCard(alert) {
+  function renderCard(alert, stats) {
     const card = document.createElement('article');
     card.className = 'card';
 
@@ -150,48 +150,47 @@
     if (alert.published) when.append(' · Posted ' + alert.published);
     card.appendChild(when);
 
-    if (alert.fit || alert.price) {
-      const row = document.createElement('div');
-      row.className = 'row';
-      if (alert.fit) {
-        const fit = document.createElement('span');
-        fit.className = 'fit ' + alert.fit;
-        fit.textContent = alert.fit + ' fit';
-        row.appendChild(fit);
-      }
-      if (alert.price) {
-        const price = document.createElement('span');
-        price.className = 'price';
-        price.textContent = alert.price;
-        row.appendChild(price);
-      }
-      card.appendChild(row);
+    if (alert.bid) {
+      const bid = document.createElement('p');
+      bid.className = 'bid';
+      bid.textContent = alert.bid;
+      card.appendChild(bid);
     }
-    if (alert.why) {
-      const why = document.createElement('p');
-      why.className = 'why';
-      why.textContent = alert.why;
-      card.appendChild(why);
-    }
-    if (alert.draftError || alert.telegramError) {
+    if (alert.draftError) {
       const err = document.createElement('p');
       err.className = 'card-error';
-      err.textContent = alert.telegramError || alert.draftError;
+      err.textContent = alert.draftError;
       card.appendChild(err);
-    } else if (alert.missingKey) {
+    }
+    if (alert.telegramError) {
       const err = document.createElement('p');
-      err.className = 'meta';
-      err.textContent = 'No proposal yet. Add an OpenAI key, then draft again.';
+      err.className = 'card-error';
+      err.textContent = alert.telegramError;
       card.appendChild(err);
     }
 
     const actions = document.createElement('div');
     actions.className = 'actions';
+    const busy = !!(stats && stats.drafting && stats.drafting === alert.title);
+    const generate = document.createElement('button');
+    generate.type = 'button';
+    generate.className = 'primary';
+    generate.textContent = busy ? 'Generating…' : (alert.bid ? 'Generate again' : 'Generate proposal');
+    generate.disabled = busy;
+    generate.addEventListener('click', function () {
+      generate.disabled = true;
+      generate.textContent = 'Generating…';
+      chrome.runtime.sendMessage({ type: 'GENERATE', id: alert.id }, function (res) {
+        void chrome.runtime.lastError;
+        if (res && res.ok) showToast('Proposal ready');
+        else showToast((res && res.error) || 'Could not generate the proposal');
+      });
+    });
+    actions.appendChild(generate);
     if (alert.bid) {
       const copy = document.createElement('button');
       copy.type = 'button';
-      copy.className = 'primary';
-      copy.textContent = 'Copy proposal';
+      copy.textContent = 'Copy';
       copy.addEventListener('click', function () {
         copyText(alert.bid).then(function () { showToast('Proposal copied'); });
       });
@@ -204,16 +203,16 @@
       if (alert.url) chrome.tabs.create({ url: alert.url });
     });
     actions.appendChild(open);
-    if (alert.draftError || alert.telegramError || alert.missingKey || !alert.bid) {
+    if (alert.telegramError) {
       const retry = document.createElement('button');
       retry.type = 'button';
-      retry.textContent = 'Draft again';
+      retry.textContent = 'Send again';
       retry.addEventListener('click', function () {
         retry.disabled = true;
         chrome.runtime.sendMessage({ type: 'RETRY', id: alert.id }, function (res) {
           void chrome.runtime.lastError;
           retry.disabled = false;
-          showToast(res && res.ok ? 'Sent again' : ((res && res.error) || 'Could not draft again'));
+          showToast(res && res.ok ? 'Sent again' : ((res && res.error) || 'Could not send'));
         });
       });
       actions.appendChild(retry);

@@ -115,7 +115,8 @@ h2 { margin: 0; font-size: 12px; letter-spacing: 0.04em; text-transform: upperca
 }
 .card h3 { margin: 0; font-size: 14px; line-height: 1.3; }
 .meta, .when, .why, .card-error { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
-.why { color: var(--ink); }
+.why, .bid { color: var(--ink); }
+.bid { margin: 8px 0 0; font-size: 13px; line-height: 1.45; }
 .card-error { color: var(--bad); }
 .row { display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
 .fit {

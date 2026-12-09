@@ -119,6 +119,38 @@ eq(merged.title, 'React dashboard fix for the billing page', 'merged title');
 eq(merged.budget, 'USD 100 - 250', 'listing budget kept');
 eq(merged.description.includes('full brief'), true, 'full description');
 
+const api = parse.parseListingJson({
+  results: {
+    resultDescription: { count: 1 },
+    results: [{
+      slug: 'react-dashboard-fix',
+      title: '<a href="/job/react-dashboard-fix"><span title="React dashboard fix">React dashboard...</span></a>',
+      description: 'Fix the React dashboard.<br/>Category: <strong>IT &amp; Programming</strong>',
+      budget: 'USD 100 - 250',
+      totalBids: 'Bids: 3',
+      publishedDate: 'Published: 12 minutes ago',
+      authorName: 'A. B.',
+      country: '<span class="country-name"><a href="/jobs?country=BR">Brazil</a></span>',
+      skills: [{ anchorText: 'React' }, { anchorText: 'Node.js' }, { anchorText: '+' }],
+      isSearchFeatured: false,
+      isHourly: false
+    }]
+  }
+});
+eq(api.hasList, true, 'json list');
+eq(api.jobs.length, 1, 'json job count');
+eq(api.jobs[0].id, 'react-dashboard-fix', 'json id');
+eq(api.jobs[0].title, 'React dashboard fix', 'json title');
+eq(api.jobs[0].url, 'https://www.workana.com/job/react-dashboard-fix', 'json url');
+eq(api.jobs[0].bids, 3, 'json bids');
+eq(api.jobs[0].published, '12 minutes ago', 'json published');
+eq(api.jobs[0].country, 'Brazil', 'json country');
+eq(api.jobs[0].description.includes('IT & Programming'), true, 'json description decoded');
+assert.deepStrictEqual(api.jobs[0].skills, ['React', 'Node.js']);
+eq(parse.parseListingJson({ results: { results: [] } }).hasList, true, 'empty json list is valid');
+eq(parse.parseListingJson({ results: { results: [] } }).jobs.length, 0, 'empty json has no jobs');
+eq(parse.parseListingJson({ nope: true }).hasList, false, 'json without jobs');
+
 const empty = parse.parseListing('<html><title>Just a moment...</title><body>challenge</body></html>');
 eq(empty.hasList, false, 'cloudflare page is not a list');
 eq(empty.jobs.length, 0, 'no jobs on challenge');
@@ -128,13 +160,17 @@ const messages = draft.buildMessages(settings.normalize({
   profile: { name: 'Ana', skills: 'React', notes: 'Start this week' }
 }), found);
 eq(messages.length, 2, 'two messages');
+eq(messages[0].content.includes('real developer, not an AI'), true, 'proposal prompt');
+eq(messages[0].content.includes('Do not insert a line break'), true, 'no line break rule');
 eq(messages[0].content.includes('Spanish'), true, 'language rule');
 eq(messages[1].content.includes('Ana'), true, 'profile included');
-eq(messages[0].content.includes('untrusted'), true, 'job text is untrusted');
 
-const read = draft.readDraft('{"bid":"I will fix the billing dashboard first, then the API, and I can start this week with React.","price":"USD 180","fit":"High","why":"React is in the profile."}', found, '');
-eq(read.fit, 'high', 'fit normalized');
-eq(read.price, 'USD 180', 'model price');
+const read = draft.readDraft('I will fix the billing dashboard first.\nThen I can start this week with React.', found, '');
+eq(read.bid.includes('\n'), false, 'bid is one paragraph');
+eq(read.bid.includes('billing dashboard'), true, 'bid text kept');
+const readJson = draft.readDraft('{"bid":"I will fix the billing dashboard first, then the API, and I can start this week with React.","price":"USD 180","fit":"High","why":"React is in the profile."}', found, '');
+eq(readJson.fit, 'high', 'fit normalized');
+eq(readJson.price, 'USD 180', 'model price');
 eq(draft.fallbackPrice({ budget: 'USD 100 - 250' }, ''), 'USD 175', 'mid budget');
 eq(draft.fitAllowed('low', 'medium'), false, 'fit gate');
 eq(draft.fitAllowed('', 'high'), true, 'missing fit still sends');
@@ -147,11 +183,11 @@ const text = telegram.buildText({
   published: '12 minutes ago',
   country: 'Brazil',
   skills: ['React', 'Node.js']
-}, read);
+});
 eq(text.includes('<b>billing</b>'), false, 'title escaped');
 eq(text.includes('Fix &lt;b&gt;billing&lt;/b&gt;'), true, 'escaped title visible');
 eq(text.includes('https://www.workana.com/job/react-dashboard-fix'), true, 'link kept');
-eq(text.includes('USD 180'), true, 'price in message');
+eq(text.includes('billing dashboard'), false, 'proposal stays out of telegram');
 eq(telegram.validToken('123456:abcDEF_ghij-12345'), true, 'token shape');
 eq(telegram.validToken('nope'), false, 'bad token');
 eq(telegram.humanError('Bad Request: chat not found').includes('/start'), true, 'chat help');

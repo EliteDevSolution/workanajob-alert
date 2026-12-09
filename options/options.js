@@ -28,7 +28,6 @@
   function fill(settings) {
     checks.forEach(function (key) { $(key).checked = !!settings[key]; });
     $('pollSeconds').value = String(settings.pollSeconds || 15);
-    $('minFit').value = settings.minFit || 'any';
     $('searchUrls').value = (settings.searchUrls || []).join('\n');
     $('includeKeywords').value = settings.includeKeywords || '';
     $('excludeKeywords').value = settings.excludeKeywords || '';
@@ -61,7 +60,6 @@
       desktopNotify: $('desktopNotify').checked,
       catchUp: $('catchUp').checked,
       pollSeconds: $('pollSeconds').value,
-      minFit: $('minFit').value,
       searchUrls: searchUrls,
       includeKeywords: $('includeKeywords').value,
       excludeKeywords: $('excludeKeywords').value,

@@ -11,8 +11,8 @@
     <img src="../icons/icon48.png" width="48" height="48" alt="">
     <div>
       <p class="eyebrow">Workana Job Bot</p>
-      <h1>New jobs, on your phone, with a bid ready to paste.</h1>
-      <p class="lede">The extension watches the first page of your Workana search from a tab in this browser. The first check only memorizes jobs already listed. After that, a new job is sent to Telegram with an OpenAI proposal draft.</p>
+      <h1>New jobs on your phone. The proposal when you ask.</h1>
+      <p class="lede">The extension watches the first page of your Workana search from a tab in this browser. The first check only memorizes jobs already listed. After that, a new job is sent to Telegram. Open the extension and click Generate proposal when you want the bid.</p>
     </div>
   </header>
 
@@ -20,7 +20,7 @@
     <ol class="steps">
       <li>In Telegram, open <b>@BotFather</b>, send <b>/newbot</b>, and paste the token below.</li>
       <li>Open your new bot, press <b>Start</b>, then click <b>Detect chat</b>.</li>
-      <li>Paste an OpenAI API key and a short profile so the draft sounds like you.</li>
+      <li>Paste an OpenAI API key and a short profile. A proposal is written only when you click the button.</li>
       <li>Save. Leave the extension on. A Workana tab can stay in the background.</li>
     </ol>
 
@@ -31,30 +31,21 @@
         <label class="check"><input id="keepTab" type="checkbox" checked> Keep a Workana tab open in the background</label>
         <label class="check"><input id="followTab" type="checkbox" checked> Also watch the jobs search you currently have open</label>
         <label class="check"><input id="showPill" type="checkbox" checked> Show the live badge on Workana</label>
-        <label class="check"><input id="fetchDetails" type="checkbox" checked> Open each new job and draft from the full description</label>
+        <label class="check"><input id="fetchDetails" type="checkbox" checked> Read the full job description before writing a proposal</label>
         <label class="check"><input id="desktopNotify" type="checkbox" checked> Desktop notification</label>
         <label class="check"><input id="catchUp" type="checkbox"> After I have been away more than 30 minutes, alert jobs still on the first page</label>
 
-        <div class="grid">
-          <label>Check while a Workana tab is visible
-            <select id="pollSeconds">
-              <option value="10">Every 10 seconds</option>
-              <option value="15" selected>Every 15 seconds</option>
-              <option value="20">Every 20 seconds</option>
-              <option value="30">Every 30 seconds</option>
-              <option value="45">Every 45 seconds</option>
-              <option value="60">Every 60 seconds</option>
-            </select>
-          </label>
-          <label>Alert when the draft fit is
-            <select id="minFit">
-              <option value="any">Any match</option>
-              <option value="medium">Medium or high</option>
-              <option value="high">High only</option>
-            </select>
-          </label>
-        </div>
-        <p class="hint">Chrome wakes a background tab about every 30 seconds, even if you pick a faster check. A visible Workana tab uses the interval you chose. Jobs below the fit you pick are ignored. If OpenAI does not return a fit, the job is still sent.</p>
+        <label>Check while a Workana tab is visible
+          <select id="pollSeconds">
+            <option value="10">Every 10 seconds</option>
+            <option value="15" selected>Every 15 seconds</option>
+            <option value="20">Every 20 seconds</option>
+            <option value="30">Every 30 seconds</option>
+            <option value="45">Every 45 seconds</option>
+            <option value="60">Every 60 seconds</option>
+          </select>
+        </label>
+        <p class="hint">Chrome wakes a background tab about every 30 seconds, even if you pick a faster check. A visible Workana tab uses the interval you chose. Telegram receives the job only. The proposal stays in the extension until you click Generate proposal.</p>
 
         <label>Workana searches, one link per line
           <textarea id="searchUrls" rows="4" spellcheck="false" placeholder="https://www.workana.com/jobs?language=en"></textarea>
@@ -136,7 +127,7 @@
         <div class="row">
           <button type="button" id="testOpenAI" class="ghost">Test key</button>
         </div>
-        <p id="openaiNote" class="hint">gpt-4o-mini is fast and inexpensive. The draft is written only from your profile plus the job text. It will not invent clients or years of experience.</p>
+        <p id="openaiNote" class="hint">gpt-4o-mini is fast and inexpensive. Click Generate proposal on a job to write one short paragraph in the job's language. It is not sent to Telegram.</p>
       </section>
 
       <section class="card">

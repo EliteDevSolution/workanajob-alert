@@ -85,7 +85,7 @@
     button.className = 'live';
   }
 
-  async function fetchText(url) {
+  async function fetchResponse(url, headers) {
     const ctrl = new AbortController();
     const timerId = setTimeout(function () { ctrl.abort(); }, 20000);
     try {
@@ -94,16 +94,39 @@
         cache: 'no-store',
         redirect: 'follow',
         signal: ctrl.signal,
-        headers: { accept: 'text/html,application/xhtml+xml' }
+        headers: headers
       });
       if (!res.ok) throw new Error('Workana returned ' + res.status);
-      return await res.text();
+      return res;
     } catch (err) {
       if (err && err.name === 'AbortError') throw new Error('The Workana check timed out. Refresh the tab.');
       throw err;
     } finally {
       clearTimeout(timerId);
     }
+  }
+
+  function fetchText(url) {
+    return fetchResponse(url, { accept: 'text/html,application/xhtml+xml' }).then(function (res) {
+      return res.text();
+    });
+  }
+
+  async function fetchListing(url) {
+    const res = await fetchResponse(url, {
+      accept: 'application/json, text/plain, */*',
+      'x-requested-with': 'XMLHttpRequest'
+    });
+    const type = (res.headers.get('content-type') || '').toLowerCase();
+    const text = await res.text();
+    if (type.indexOf('json') !== -1 || /^\s*[\[{]/.test(text)) {
+      try {
+        return WorkanaParse.parseListingJson(JSON.parse(text));
+      } catch (err) {
+        throw new Error('Workana returned unreadable JSON.');
+      }
+    }
+    return WorkanaParse.parseListing(text);
   }
 
   function pollUrls() {
@@ -139,8 +162,7 @@
       const urls = pollUrls();
       for (let i = 0; i < urls.length; i++) {
         try {
-          const html = await fetchText(urls[i]);
-          const parsed = WorkanaParse.parseListing(html);
+          const parsed = await fetchListing(urls[i]);
           if (!parsed.hasList) {
             errors.push('Workana did not return the jobs list. Refresh the tab if a security check is showing.');
             continue;
