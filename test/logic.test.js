@@ -205,6 +205,12 @@ eq(text.includes('🛠 React, Node.js'), true, 'needed skills');
 eq(text.includes('A'.repeat(400)), true, 'job details included');
 eq(text.includes('A'.repeat(501)), false, 'job details stay within 500 chars');
 eq(text.includes('billing dashboard'), false, 'proposal stays out of telegram');
+const stamped = telegram.buildText({
+  title: 'Hello',
+  sentToday: 117,
+  sentAt: new Date(2026, 11, 10, 15, 24, 0).getTime()
+});
+eq(stamped.includes('Sent today: 117 · 3:24 PM'), true, 'sent today and time');
 const keys = telegram.keyboard({ url: 'https://www.workana.com/job/react-dashboard-fix', tgKey: 'abc123' });
 eq(keys.inline_keyboard[0][0].text, '🔗 Open on Workana', 'open button');
 eq(keys.inline_keyboard[0][0].url, 'https://www.workana.com/job/react-dashboard-fix', 'open url');

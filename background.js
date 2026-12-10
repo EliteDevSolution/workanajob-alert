@@ -490,6 +490,10 @@ async function handleJob(job, settings, state, tabId, force) {
   const telegramReady = settings.telegramToken && settings.telegramChatId;
   const previousEarly = (state.alerts || []).find(function (item) { return item.id === full.id; });
   full.tgKey = (previousEarly && previousEarly.tgKey) || Math.random().toString(36).slice(2, 10);
+  const today = dayStamp();
+  const alreadySent = state.stats.day === today ? (state.stats.sentToday || 0) : 0;
+  full.sentToday = alreadySent + 1;
+  full.sentAt = Date.now();
   if (telegramReady && !force) {
     try {
       await deliverTelegram(settings, full, null);
